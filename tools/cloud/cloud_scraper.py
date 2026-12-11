@@ -4,10 +4,20 @@ import xml.etree.ElementTree as ET
 import sqlite3
 import ssl
 import sys
-from datetime import datetime
+import base64
+from Crypto.Cipher import AES
+from Crypto.Util.Padding import pad
+
+# CLAVE SECRETA (Debe tener exactamente 32 caracteres)
+SECRET_KEY = b'AeroCartasSecretKey2026123456789'
+
+def encrypt_url(url):
+    cipher = AES.new(SECRET_KEY, AES.MODE_ECB)
+    padded_data = pad(url.encode('utf-8'), AES.block_size)
+    encrypted_bytes = cipher.encrypt(padded_data)
+    return base64.b64encode(encrypted_bytes).decode('utf-8')
 
 def generar_db():
-    # Leer credenciales desde las variables de entorno de GitHub (Secrets)
     api_key = os.environ.get('DECEA_API_KEY')
     api_pass = os.environ.get('DECEA_API_PASS')
 
@@ -69,21 +79,23 @@ def generar_db():
             c_tipo = item.findtext('tipo', '')
             c_nombre = item.findtext('nome', '').strip()
             c_fecha = item.findtext('dt', '')
-            c_link = item.findtext('link', '').replace('&amp;', '&')
+            
+            # Obtener enlace original (con la API Key incluida) y encriptarlo
+            raw_link = item.findtext('link', '').replace('&amp;', '&')
+            encrypted_link = encrypt_url(raw_link)
 
             cursor.execute('''
                 INSERT OR REPLACE INTO cartas (id, icao, tipo, nombre, fecha_airac, url_descarga)
                 VALUES (?, ?, ?, ?, ?, ?)
-            ''', (c_id, c_icao, c_tipo, c_nombre, c_fecha, c_link))
+            ''', (c_id, c_icao, c_tipo, c_nombre, c_fecha, encrypted_link))
 
         conn.commit()
         conn.close()
         
-        # Escribir la fecha en un archivo de texto para que GitHub Actions sepa si hubo cambios
         with open('airac_date.txt', 'w') as f:
             f.write(airac_version)
 
-        print(f"¡Éxito! Base de datos generada con AIRAC {airac_version}.")
+        print(f"Â¡Ã‰xito! Base de datos generada con AIRAC {airac_version} y enlaces encriptados.")
 
     except Exception as e:
         print(f"ERROR durante el proceso: {str(e)}")
