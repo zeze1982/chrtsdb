@@ -1,0 +1,42 @@
+name: Actualizar Base de Datos AIRAC
+
+on:
+  schedule:
+    # Se ejecuta todos los días a las 03:00 AM UTC
+    - cron: '0 3 * * *'
+  # Permite ejecutarlo manualmente desde la pestaña "Actions" en GitHub
+  workflow_dispatch:
+
+jobs:
+  update-db:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Necesario para subir el archivo al Release
+
+    steps:
+      - name: Descargar el repositorio
+        uses: actions/checkout@v3
+
+      - name: Configurar Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+
+      - name: Ejecutar el scraper en la nube
+        env:
+          DECEA_API_KEY: ${{ secrets.DECEA_API_KEY }}
+          DECEA_API_PASS: ${{ secrets.DECEA_API_PASS }}
+        run: python tools/cloud/cloud_scraper.py
+
+      - name: Subir la nueva base de datos a GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -f charts.db ]; then
+            echo "Subiendo charts.db a la release v1.0..."
+            gh release upload v1.0 charts.db --clobber
+            echo "¡Base de datos actualizada en GitHub!"
+          else
+            echo "No se encontró charts.db. Abortando."
+            exit 1
+          fi
